@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Feuerwehr Einsatzverwaltung</title>
+  <style>
+    body { font-family: Arial, sans-serif; background:#f4f6f8; margin:0; padding:20px; }
+    h1 { text-align:center; }
+    form, table { background:#fff; padding:20px; border-radius:8px; box-shadow:0 2px 6px rgba(0,0,0,0.1); }
+    form { margin-bottom:30px; }
+    label { display:block; margin-top:10px; font-weight:bold; }
+    input, textarea, select, button { width:100%; padding:8px; margin-top:5px; }
+    button { margin-top:15px; background:#d32f2f; color:white; border:none; cursor:pointer; }
+    button:hover { background:#b71c1c; }
+    table { width:100%; border-collapse:collapse; }
+    th, td { border-bottom:1px solid #ddd; padding:10px; text-align:left; }
+    th { background:#eee; }
+    .actions { display:flex; gap:10px; margin-top:10px; }
+  </style>
+</head>
+<body>
+
+<h1>🚒 Feuerwehr Einsatz-Tool</h1>
+
+<form id="einsatzForm">
+  <label>Einsatznummer</label>
+  <input type="text" id="einsatznummer" required />
+
+  <label>Alarmzeit</label>
+  <input type="datetime-local" id="alarmzeit" required />
+
+  <label>Ausrückzeit</label>
+  <input type="datetime-local" id="ausrueckzeit" required />
+
+  <label>Einsatzende</label>
+  <input type="datetime-local" id="ende" />
+
+  <label>Einsatzart</label>
+  <select id="art" required>
+    <option value="Brand">Brand</option>
+    <option value="Technische Hilfeleistung">Technische Hilfeleistung</option>
+    <option value="Unfall">Unfall</option>
+    <option value="Unwetter">Unwetter</option>
+    <option value="Sonstiges">Sonstiges</option>
+  </select>
+
+  <label>Einsatzort</label>
+  <input type="text" id="ort" placeholder="Straße / Ort" required />
+
+  <label>Beteiligte Fahrzeuge</label>
+  <input type="text" id="fahrzeuge" placeholder="z.B. LF 10, TLF 4000" />
+
+  <label>Kurzbeschreibung</label>
+  <textarea id="beschreibung" rows="3"></textarea>
+
+  <button type="submit">Einsatz speichern</button>
+</form>
+
+<div class="actions">
+  <button id="pdfDownload">PDF herunterladen</button>
+  <button id="sendDiscord">An Discord senden</button>
+</div>
+
+<table>
+  <thead>
+    <tr>
+      <th>Einsatznummer</th>
+      <th>Alarmzeit</th>
+      <th>Ausrückzeit</th>
+      <th>Einsatzende</th>
+      <th>Art</th>
+      <th>Ort</th>
+      <th>Fahrzeuge</th>
+      <th>Beschreibung</th>
+    </tr>
+  </thead>
+  <tbody id="einsatzListe"></tbody>
+</table>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script>
+  const form = document.getElementById('einsatzForm');
+  const liste = document.getElementById('einsatzListe');
+
+  function ladeEinsaetze() {
+    liste.innerHTML = '';
+    const daten = JSON.parse(localStorage.getItem('einsaetze')) || [];
+    daten.forEach(e => {
+      const row = document.createElement('tr');
+      row.innerHTML = `<td>${e.einsatznummer}</td><td>${e.alarmzeit}</td><td>${e.ausrueckzeit}</td><td>${e.ende}</td><td>${e.art}</td><td>${e.ort}</td><td>${e.fahrzeuge}</td><td>${e.beschreibung}</td>`;
+      liste.appendChild(row);
+    });
+  }
+
+  form.addEventListener('submit', e => {
+    e.preventDefault();
+    const einsatz = {
+      einsatznummer: document.getElementById('einsatznummer').value,
+      alarmzeit: document.getElementById('alarmzeit').value,
+      ausrueckzeit: document.getElementById('ausrueckzeit').value,
+      ende: document.getElementById('ende').value,
+      art: document.getElementById('art').value,
+      ort: document.getElementById('ort').value,
+      fahrzeuge: document.getElementById('fahrzeuge').value,
+      beschreibung: document.getElementById('beschreibung').value
+    };
+    const daten = JSON.parse(localStorage.getItem('einsaetze')) || [];
+    daten.push(einsatz);
+    localStorage.setItem('einsaetze', JSON.stringify(daten));
+    form.reset();
+    ladeEinsaetze();
+  });
+
+  document.getElementById('pdfDownload').addEventListener('click', () => {
+    const { jsPDF } = window.jspdf;
+    const doc = new jsPDF();
+    const daten = JSON.parse(localStorage.getItem('einsaetze')) || [];
+    let y = 10;
+    daten.forEach(e => {
+      doc.text(`Einsatznummer: ${e.einsatznummer}`, 10, y); y += 7;
+      doc.text(`Alarmzeit: ${e.alarmzeit}`, 10, y); y += 7;
+      doc.text(`Ausrückzeit: ${e.ausrueckzeit}`, 10, y); y += 7;
+      doc.text(`Einsatzende: ${e.ende}`, 10, y); y += 7;
+      doc.text(`Art: ${e.art}`, 10, y); y += 7;
+      doc.text(`Ort: ${e.ort}`, 10, y); y += 7;
+      doc.text(`Fahrzeuge: ${e.fahrzeuge}`, 10, y); y += 7;
+      doc.text(`Beschreibung: ${e.beschreibung}`, 10, y); y += 12;
+    });
+    doc.save('einsaetze.pdf');
+  });
+
+  document.getElementById('sendDiscord').addEventListener('click', () => {
+    const daten = JSON.parse(localStorage.getItem('einsaetze')) || [];
+    if(daten.length === 0) return alert('Keine Einsätze vorhanden');
+    const letzter = daten[daten.length - 1];
+    const payload = { content: `**Neuer Einsatz**\nEinsatznummer: ${letzter.einsatznummer}\nAlarmzeit: ${letzter.alarmzeit}\nAusrückzeit: ${letzter.ausrueckzeit}\nEinsatzende: ${letzter.ende}\nArt: ${letzter.art}\nOrt: ${letzter.ort}\nFahrzeuge: ${letzter.fahrzeuge}\nBeschreibung: ${letzter.beschreibung}` };
+    fetch('https://discord.com/api/webhooks/1456047233920405658/ZHtKtSnkYPgDEl47nUXS1tzIyMb3eig-a1gBbe95fuDe_iuK7dp67nAGD-AAC8QuS6Pm', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    }).then(() => alert('Einsatz an Discord gesendet!')).catch(() => alert('Fehler beim Senden')); 
+  });
+
+  ladeEinsaetze();
+</script>
+
+</body>
+</html>
